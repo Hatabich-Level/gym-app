@@ -234,6 +234,42 @@ function normPayment(p) {
   return p;
 }
 
+// ── PS Клуб: каса залу для спільної каси ─────────────────────────────────────
+// GET /api/club/hall?from=YYYY-MM-DD&to=YYYY-MM-DD, заголовок X-Club-Key = CLUB_KEY.
+// Віддає лише підтверджені гроші, що реально йдуть у касу залу (та сама логіка, що в експорті «Касса»).
+const CLUB_KEY = process.env.CLUB_KEY || '';
+function clubAuth(req, res, next) {
+  const key = String(req.headers['x-club-key'] || '');
+  const a = crypto.createHash('sha256').update(key).digest();
+  const b = crypto.createHash('sha256').update(CLUB_KEY).digest();
+  if (!CLUB_KEY || !key || !crypto.timingSafeEqual(a, b)) return res.status(401).json({ success: false, message: 'невірний ключ' });
+  next();
+}
+const KIND_UA = { abon: 'Абонемент', session: 'Заняття', trainer_abon: 'Абон. тренера', manual_debt: 'Борг' };
+app.get('/api/club/hall', clubAuth, async (req, res) => {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  const from = String(req.query.from || TODAY_STR()), to = String(req.query.to || from);
+  if (!re.test(from) || !re.test(to)) return res.status(400).json({ success: false, message: 'дата у форматі YYYY-MM-DD' });
+  try {
+    const { rows } = await pool.query('SELECT data FROM payments');
+    const amountOf = p => p.kind === 'session' ? (Number(p.hallEarning) || 0) : (Number(p.amount) || 0);
+    const methodOf = p => p.kind === 'session' ? p.hallMethod : p.method;
+    const list = rows.map(r => normPayment(r.data)).filter(p => p && p.date && p.date >= from && p.date <= to && amountOf(p) > 0);
+    const items = [], unconf = { count: 0, amount: 0 };
+    for (const p of list) {
+      const m = methodOf(p);
+      if (m == null) { unconf.count++; unconf.amount += amountOf(p); continue; }
+      items.push({ date: p.date, time: p.time || '', who: p.memberName || '', what: KIND_UA[p.kind] || p.kind || '', method: m === 'card' ? 'card' : 'cash', amount: amountOf(p) });
+    }
+    items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const sum = m => items.filter(i => i.method === m).reduce((s, i) => s + i.amount, 0);
+    res.json({ success: true, from, to, cash: sum('cash'), card: sum('card'), items, unconfirmed: unconf });
+  } catch (e) {
+    console.error('club hall error:', e);
+    res.status(500).json({ success: false, message: 'помилка сервера' });
+  }
+});
+
 // ── State ─────────────────────────────────────────────────────────────────────
 // ── NFC-пристрої (ESP32) ─────────────────────────────────────────────────────
 // Сервер на Render працює в UTC, а відвідування мають бути за київським часом
