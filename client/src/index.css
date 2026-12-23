@@ -669,3 +669,7 @@ select:focus,input:focus,.sr input:focus{border-color:var(--acc);box-shadow:0 0 
 .add-sess-round{width:34px;height:34px;border-radius:50%;border:none;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
 .add-sess-round:active{transform:scale(.88)}
 .add-sess-btn{display:none}
+/* ПК: хрестик і «+» в одному рядку по центру, рядок не розтягується */
+@media (min-width:700px){
+  .rcol{flex-direction:row-reverse;align-items:center;align-self:center;gap:10px}
+}
