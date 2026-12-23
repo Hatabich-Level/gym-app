@@ -153,20 +153,21 @@ export default function TrainerClients({ members, abons, trainers: allAccounts, 
                   <TrainerChip info={tr} />
                 </div>
               </div>
-              {(tr.kind === 'active' || (tr.kind === 'expired' && !isTrainerRole)) && (
-                <button className="add-sess-btn" title="Додати заняття до абонемента (без оплати)"
-                  onClick={e => { e.stopPropagation(); setAddSessFor(tr.abon) }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                  Занять
-                </button>
-              )}
-              {!isTrainerRole && trainerId !== NONE && (
-                <button
-                  title="Прибрати зі списку тренера"
-                  onClick={e => { e.stopPropagation(); unassign(m) }}
-                  style={{ background: 'none', border: 'none', color: 'var(--txt2)', cursor: 'pointer', fontSize: 16, padding: 6 }}
-                >✕</button>
-              )}
+              <div className="rcol">
+                {!isTrainerRole && trainerId !== NONE && (
+                  <button
+                    title="Прибрати зі списку тренера"
+                    onClick={e => { e.stopPropagation(); unassign(m) }}
+                    style={{ background: 'none', border: 'none', color: 'var(--txt2)', cursor: 'pointer', fontSize: 16, padding: 6 }}
+                  >✕</button>
+                )}
+                {(tr.kind === 'active' || (tr.kind === 'expired' && !isTrainerRole)) && (
+                  <button className="add-sess-round" aria-label="Додати заняття до абонемента" title="Додати заняття до абонемента (без оплати)"
+                    onClick={e => { e.stopPropagation(); setAddSessFor(tr.abon) }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

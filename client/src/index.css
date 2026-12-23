@@ -664,3 +664,8 @@ select:focus,input:focus,.sr input:focus{border-color:var(--acc);box-shadow:0 0 
 
 .add-sess-btn{display:inline-flex;align-items:center;gap:5px;flex:none;align-self:center;height:34px;padding:0 12px;margin-left:8px;border-radius:12px;border:none;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
 .add-sess-btn:active{transform:scale(.92)}
+
+.rcol{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none;margin-left:6px}
+.add-sess-round{width:34px;height:34px;border-radius:50%;border:none;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.add-sess-round:active{transform:scale(.88)}
+.add-sess-btn{display:none}
