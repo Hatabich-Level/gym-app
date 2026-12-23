@@ -21,7 +21,7 @@ function trainerAbonInfo(memberId, abons) {
   const frozen = list.find(a => a.sessionsLeft > 0 && a.frozen)
   if (frozen) return { kind: 'frozen', left: frozen.sessionsLeft }
   const expired = list.find(a => a.sessionsLeft > 0 && isTrainerAbonExpired(a))
-  if (expired) return { kind: 'expired', left: expired.sessionsLeft }
+  if (expired) return { kind: 'expired', left: expired.sessionsLeft, abon: expired }
   return { kind: 'used' }
 }
 
@@ -153,7 +153,7 @@ export default function TrainerClients({ members, abons, trainers: allAccounts, 
                   <TrainerChip info={tr} />
                 </div>
               </div>
-              {tr.kind === 'active' && (
+              {(tr.kind === 'active' || (tr.kind === 'expired' && !isTrainerRole)) && (
                 <button className="add-sess-btn" title="Додати заняття до абонемента (без оплати)"
                   onClick={e => { e.stopPropagation(); setAddSessFor(tr.abon) }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

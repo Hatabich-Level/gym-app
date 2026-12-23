@@ -193,9 +193,9 @@ export default function MemberDetail({
                   ))}
                 </div>
               )}
-              {!trainerAbonExpiredUnused && !trainerAbonFrozen && (
+              {!trainerAbonFrozen && (!trainerAbonExpiredUnused || isAdmin) && (
                 <button className="btn-sm btn-acc" style={{ marginTop: 10, width: '100%' }} onClick={() => setModal('addTrainerSessions')}>
-                  + Додати заняття (поважна причина)
+                  {trainerAbonExpiredUnused ? '+ Додати заняття і відновити абонемент' : '+ Додати заняття (поважна причина)'}
                 </button>
               )}
               {trainerAbonFrozen && isAdmin && (
@@ -378,9 +378,9 @@ export default function MemberDetail({
           onClose={() => setModal(null)}
         />
       )}
-      {modal === 'addTrainerSessions' && trainerAbon && (
+      {modal === 'addTrainerSessions' && trainerAbonDisplay && !trainerAbonFrozen && (
         <AddTrainerSessionsModal
-          abon={trainerAbon}
+          abon={trainerAbonDisplay}
           onSave={async (updatedAbon) => {
             await pushAbons([updatedAbon])
             setModal(null)
@@ -754,16 +754,19 @@ function FreezeModal({ abon, onSave, onClose }) {
 export function AddTrainerSessionsModal({ abon, onSave, onClose }) {
   const [count, setCount] = useState(1)
   const [reason, setReason] = useState('')
+  const expired = isTrainerAbonExpired(abon)
 
   function save() {
     const n = parseInt(count) || 0
     if (n <= 0) { alert('Вкажіть кількість занять (більше 0)'); return }
     if (!reason.trim()) { alert('Вкажіть причину'); return }
-    const bonusLog = [...(abon.bonusLog || []), { date: TODAY, count: n, reason: reason.trim() }]
+    const bonusLog = [...(abon.bonusLog || []), { date: TODAY, count: n, reason: reason.trim() + (expired ? ' (абонемент відновлено)' : '') }]
     const updated = {
       ...abon,
       sessionsLeft: abon.sessionsLeft + n,
       totalSessions: abon.totalSessions + n,
+      // прострочений абонемент оживає: ще 30 днів від сьогодні
+      ...(expired ? { extraDays: daysDiff(abon.startDate, TODAY) } : {}),
       bonusLog
     }
     onSave(updated)
@@ -774,6 +777,7 @@ export function AddTrainerSessionsModal({ abon, onSave, onClose }) {
       <div className="card">
         <div style={{ fontSize: 14, color: 'var(--txt2)', marginBottom: 14, lineHeight: 1.6 }}>
           Зараз залишилось <b>{abon.sessionsLeft}</b> з <b>{abon.totalSessions}</b> занять. Додай додаткові заняття клієнту за поважної причини (компенсація, вибачення тощо) — без оплати.
+          {expired && <div style={{ marginTop: 8, color: 'var(--ylw)' }}>Абонемент прострочений — після додавання він знову стане дійсним ще на {TRAINER_ABON_EXPIRY_DAYS} днів від сьогодні.</div>}
         </div>
         <FRow label="Кількість занять">
           <input type="number" value={count} onChange={e => setCount(e.target.value)} min={1} />
