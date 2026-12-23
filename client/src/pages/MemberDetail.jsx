@@ -751,7 +751,7 @@ function FreezeModal({ abon, onSave, onClose }) {
 }
 
 // ── Add trainer sessions (поважна причина) ────────────────────────────────────
-function AddTrainerSessionsModal({ abon, onSave, onClose }) {
+export function AddTrainerSessionsModal({ abon, onSave, onClose }) {
   const [count, setCount] = useState(1)
   const [reason, setReason] = useState('')
 

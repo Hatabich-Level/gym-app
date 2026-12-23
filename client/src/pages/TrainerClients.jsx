@@ -6,6 +6,7 @@ import { TDot } from '../components/Extras'
 import { trainerColorById } from '../trainerColors'
 import { Ava, Empty, Modal, Tabs } from '../components/UI'
 import { SellTrainerAbon } from './SessionsPage'
+import { AddTrainerSessionsModal } from './MemberDetail'
 
 const NONE = '__none__'
 
@@ -16,7 +17,7 @@ function trainerAbonInfo(memberId, abons) {
     .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))
   if (!list.length) return { kind: 'none' }
   const active = list.find(a => a.sessionsLeft > 0 && !a.frozen && !isTrainerAbonExpired(a))
-  if (active) return { kind: 'active', left: active.sessionsLeft, total: active.totalSessions }
+  if (active) return { kind: 'active', left: active.sessionsLeft, total: active.totalSessions, abon: active }
   const frozen = list.find(a => a.sessionsLeft > 0 && a.frozen)
   if (frozen) return { kind: 'frozen', left: frozen.sessionsLeft }
   const expired = list.find(a => a.sessionsLeft > 0 && isTrainerAbonExpired(a))
@@ -60,6 +61,7 @@ export default function TrainerClients({ members, abons, trainers: allAccounts, 
   const [selTrainer, setSelTrainer] = useState(null)
   const [query, setQuery] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const [addSessFor, setAddSessFor] = useState(null)
 
   const trainerId = isTrainerRole ? uid : (selTrainer || (trainers[0] && trainers[0].id) || NONE)
 
@@ -151,6 +153,13 @@ export default function TrainerClients({ members, abons, trainers: allAccounts, 
                   <TrainerChip info={tr} />
                 </div>
               </div>
+              {tr.kind === 'active' && (
+                <button className="add-sess-btn" title="Додати заняття до абонемента (без оплати)"
+                  onClick={e => { e.stopPropagation(); setAddSessFor(tr.abon) }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  Занять
+                </button>
+              )}
               {!isTrainerRole && trainerId !== NONE && (
                 <button
                   title="Прибрати зі списку тренера"
@@ -161,6 +170,14 @@ export default function TrainerClients({ members, abons, trainers: allAccounts, 
             </div>
           ))}
         </div>
+      )}
+
+      {addSessFor && (
+        <AddTrainerSessionsModal
+          abon={addSessFor}
+          onSave={async updated => { await pushAbons([updated]); setAddSessFor(null) }}
+          onClose={() => setAddSessFor(null)}
+        />
       )}
 
       {showAdd && (

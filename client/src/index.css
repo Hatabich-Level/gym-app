@@ -661,3 +661,6 @@ select:focus,input:focus,.sr input:focus{border-color:var(--acc);box-shadow:0 0 
 .change-calc input{height:42px;padding:0 14px;font-size:15px;border-radius:12px}
 .cc-res{margin-top:8px;padding:7px 12px;border-radius:11px;font-size:13px}
 .cc-res b{font-size:15px}
+
+.add-sess-btn{display:inline-flex;align-items:center;gap:5px;flex:none;align-self:center;height:34px;padding:0 12px;margin-left:8px;border-radius:12px;border:none;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.add-sess-btn:active{transform:scale(.92)}
