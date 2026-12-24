@@ -673,3 +673,10 @@ select:focus,input:focus,.sr input:focus{border-color:var(--acc);box-shadow:0 0 
 @media (min-width:700px){
   .rcol{flex-direction:row-reverse;align-items:center;align-self:center;gap:10px}
 }
+
+/* знижка клієнта */
+.disc-box{margin:0 0 14px;padding:11px 13px;border-radius:15px;background:color-mix(in srgb,var(--ylw) 11%,var(--s1));border:1px solid color-mix(in srgb,var(--ylw) 35%,transparent)}
+.disc-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.disc-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:9px;background:color-mix(in srgb,var(--ylw) 22%,transparent);color:var(--ylw)}
+.disc-note{font-size:13px;color:var(--txt)}
+.disc-line{font-size:13px;margin-top:6px;color:var(--txt)}

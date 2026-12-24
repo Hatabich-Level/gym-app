@@ -115,6 +115,15 @@ export default function MemberDetail({
         )}
       </div>
 
+      {mem.discount > 0 && (
+        <div style={{ padding: '10px 14px 0' }}>
+          <div className="disc-box" style={{ margin: 0 }}>
+            <div className="disc-head"><span className="disc-badge">Знижка {mem.discount}%</span>{mem.discountNote && <span className="disc-note">{mem.discountNote}</span>}</div>
+            <div className="disc-line">{mem.discount === 100 ? 'Абонемент безкоштовний — платити не потрібно' : 'Абонемент зі знижкою 50% від повної вартості'}</div>
+          </div>
+        </div>
+      )}
+
       {isAdmin && (
         <div style={{ padding: '10px 14px 0' }}>
           <div className="card" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -330,6 +339,8 @@ export default function MemberDetail({
           memberId={memberId}
           activeAbon={activeAbon}
           memberName={mem.name}
+          discount={mem.discount || 0}
+          discountNote={mem.discountNote || ''}
           by={role + (uname ? ':' + uname : '')}
           onSave={async (ab, payment) => {
             const staleActive = abons.filter(a => a.memberId === memberId && a.active && !a.deleted && a.type !== 'trainer')
@@ -535,6 +546,8 @@ function EditMemberModal({ member, onSave, onClose }) {
   const [name, setName] = useState(member.name || '')
   const [phone, setPhone] = useState(member.phone || '')
   const [isTrainer, setIsTrainer] = useState(!!member.isTrainer)
+  const [discount, setDiscount] = useState(member.discount || 0)
+  const [discountNote, setDiscountNote] = useState(member.discountNote || '')
   return (
     <Modal title="Редагувати клієнта" onClose={onClose}>
       <FRow label="ПІБ"><input type="text" value={name} onChange={e => setName(e.target.value)} /></FRow>
@@ -543,7 +556,19 @@ function EditMemberModal({ member, onSave, onClose }) {
         <input type="checkbox" checked={isTrainer} onChange={e => setIsTrainer(e.target.checked)} style={{ width: 17, height: 17 }} />
         👔 Це тренер
       </label>
-      <button className="btn btn-grn" onClick={() => { if (!name.trim()) return alert('Введіть ПІБ'); onSave({ name: name.trim(), phone: phone.trim(), isTrainer }) }}>
+      <FRow label="Знижка на абонемент">
+        <div className="method-toggle">
+          {[[0, 'Немає'], [50, '50%'], [100, '100%']].map(([v, l]) => (
+            <button key={v} className={`method-btn ${discount === v ? (v === 0 ? 'on-card' : 'on-cash') : ''}`} onClick={() => setDiscount(v)}>{l}</button>
+          ))}
+        </div>
+      </FRow>
+      {discount > 0 && (
+        <FRow label="Примітка до знижки">
+          <input type="text" value={discountNote} onChange={e => setDiscountNote(e.target.value)} placeholder="напр.: тренер залу, платить 550" />
+        </FRow>
+      )}
+      <button className="btn btn-grn" onClick={() => { if (!name.trim()) return alert('Введіть ПІБ'); onSave({ name: name.trim(), phone: phone.trim(), isTrainer, discount, discountNote: discount > 0 ? discountNote.trim() : '' }) }}>
         💾 Зберегти
       </button>
     </Modal>
@@ -551,7 +576,7 @@ function EditMemberModal({ member, onSave, onClose }) {
 }
 
 // ── Add new abon ──────────────────────────────────────────────────────────────
-function AddAbonModal({ memberId, memberName, activeAbon, by, onSave, onClose }) {
+function AddAbonModal({ memberId, memberName, activeAbon, by, discount = 0, discountNote = '', onSave, onClose }) {
   const [type, setType] = useState('month')
   const [dur, setDur] = useState(1)
   const [price, setPrice] = useState('')
@@ -563,14 +588,18 @@ function AddAbonModal({ memberId, memberName, activeAbon, by, onSave, onClose })
 
   const endDate = type === 'month' ? addCalMonths(startDate || TODAY, dur) : null
 
+  const fullPrice = parseFloat(price) || 0
+  const finalPrice = discount > 0 ? Math.round(fullPrice * (100 - discount) / 100) : fullPrice
+
   async function save() {
-    const p = parseFloat(price) || 0
-    const pa = parseFloat(paid) || 0
+    const p = finalPrice
+    const pa = discount === 100 ? 0 : (parseFloat(paid) || 0)
     const abonId = uid()
     const ab = {
       id: abonId, memberId,
       type, startDate: startDate || TODAY,
       endDate, price: p, paid: pa,
+      ...(discount > 0 ? { fullPrice, discount, discountNote } : {}),
       // Разовий вважається одразу використаним (клієнт прийшов і оплатив
       // "тут і зараз"), тож він одразу закривається — не лишається "активним"
       active: type === 'visit' ? false : true,
@@ -615,9 +644,17 @@ function AddAbonModal({ memberId, memberName, activeAbon, by, onSave, onClose })
           Кінець: <b style={{ color: 'var(--txt)' }}>{fmtDate(endDate)}</b>
         </div>
       )}
-      <FRow label="Вартість (грн)"><input type="number" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" /></FRow>
-      <FRow label="Оплачено (грн)"><input type="number" value={paid} onChange={e => setPaid(e.target.value)} placeholder="0" /></FRow>
-      {parseFloat(paid) > 0 && (
+      <FRow label={discount > 0 ? 'Повна вартість (грн)' : 'Вартість (грн)'}><input type="number" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" /></FRow>
+      {discount > 0 && (
+        <div className="disc-box">
+          <div className="disc-head"><span className="disc-badge">Знижка {discount}%</span>{discountNote && <span className="disc-note">{discountNote}</span>}</div>
+          {discount === 100
+            ? <div className="disc-line">Безкоштовно — платити не потрібно, боргу не буде</div>
+            : <div className="disc-line">До сплати: <b>{finalPrice} грн</b> <span style={{ color: 'var(--txt2)' }}>(замість {fullPrice} грн)</span></div>}
+        </div>
+      )}
+      {discount < 100 && <FRow label="Оплачено (грн)"><input type="number" value={paid} onChange={e => setPaid(e.target.value)} placeholder={discount > 0 ? String(finalPrice) : '0'} /></FRow>}
+      {discount < 100 && parseFloat(paid) > 0 && (
         <>
           <FRow label="Записати в касу">
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>

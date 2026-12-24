@@ -342,6 +342,7 @@ export default function App() {
               onOpen={(id) => setMemberDetailId(id)}
               onAdd={() => setMemberDetailId('__new__')}
               onDeleteMany={store.deleteMembers}
+              pushMembers={store.pushMembers}
               onDeleteMember={async (id) => { await store.deleteMember(id); }}
             />
           )}
