@@ -119,7 +119,7 @@ export default function MemberDetail({
         <div style={{ padding: '10px 14px 0' }}>
           <div className="disc-box" style={{ margin: 0 }}>
             <div className="disc-head"><span className="disc-badge">Знижка {mem.discount}%</span>{mem.discountNote && <span className="disc-note">{mem.discountNote}</span>}</div>
-            <div className="disc-line">{mem.discount === 100 ? 'Абонемент безкоштовний — платити не потрібно' : 'Абонемент зі знижкою 50% від повної вартості'}</div>
+            <div className="disc-line">{mem.discount === 100 ? 'Зал безкоштовний (абонемент і разове) — платити не потрібно. На тренера не діє' : 'Зал зі знижкою 50% (абонемент і разове). На тренера не діє'}</div>
           </div>
         </div>
       )}
@@ -556,7 +556,7 @@ function EditMemberModal({ member, onSave, onClose }) {
         <input type="checkbox" checked={isTrainer} onChange={e => setIsTrainer(e.target.checked)} style={{ width: 17, height: 17 }} />
         👔 Це тренер
       </label>
-      <FRow label="Знижка на абонемент">
+      <FRow label="Знижка на зал (абонемент і разове, не на тренера)">
         <div className="method-toggle">
           {[[0, 'Немає'], [50, '50%'], [100, '100%']].map(([v, l]) => (
             <button key={v} className={`method-btn ${discount === v ? (v === 0 ? 'on-card' : 'on-cash') : ''}`} onClick={() => setDiscount(v)}>{l}</button>
