@@ -1,6 +1,6 @@
 import React from 'react'
 import { CountUp } from '../components/UI'
-import { TODAY, abonStatus, fmtDate, getActiveAbon, visitedTodayAny, getMemberDebt, daysDiff } from '../utils'
+import { TODAY, abonStatus, alertStatus, fmtDate, getActiveAbon, visitedTodayAny, getMemberDebt, daysDiff } from '../utils'
 
 function daysDiffSafe(a, b) {
   if (!a || !b) return 0
@@ -13,7 +13,7 @@ export default function HomePage({ members, abons, payments, role, uname, onNavi
   // Stats
   const active   = members.filter(m => { const a = getActiveAbon(m.id, abons); return a && abonStatus(a) === 'active' }).length
   const frozen   = members.filter(m => { const a = getActiveAbon(m.id, abons); return a && abonStatus(a) === 'frozen' }).length
-  const ending   = members.filter(m => { const a = getActiveAbon(m.id, abons); return a && ['ending','expired'].includes(abonStatus(a)) }).length
+  const ending   = members.filter(m => { const a = getActiveAbon(m.id, abons); return a && ['ending','expired'].includes(alertStatus(a)) }).length
   const attendable = members.filter(m => { const a = getActiveAbon(m.id, abons); return a && ['active','ending'].includes(abonStatus(a)) }).length
   const checked  = members.filter(m => visitedTodayAny(m.id, abons)).length
   const ringShare = attendable > 0 ? Math.min(1, checked / attendable) : 0
@@ -43,7 +43,7 @@ export default function HomePage({ members, abons, payments, role, uname, onNavi
   members.forEach(m => {
     const a = getActiveAbon(m.id, abons)
     if (!a) return
-    const st = abonStatus(a)
+    const st = alertStatus(a)
     if (st === 'frozen') {
       const d = daysDiffSafe(a.freezeStart, TODAY)
       alerts.push({ p: 2, id: m.id, phone: m.phone, name: m.name, tag: 'tag-ice', tagTxt: '❄️ Заморожено', sub: `Заморожено ${d} дн. тому`, dot: 'var(--ice)' })

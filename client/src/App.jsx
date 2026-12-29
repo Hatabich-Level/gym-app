@@ -13,7 +13,7 @@ import { useStore } from './hooks/useStore'
 import DataTab from './components/DataTab'
 import { ReminderModal } from './components/Extras'
 import { getThemePref, setTheme, applyTheme, watchSystemTheme } from './theme'
-import { uid, abonStatus, getActiveAbon, daysDiff, TODAY, refreshToday, isExtensionPayment } from './utils'
+import { uid, alertStatus, getActiveAbon, daysDiff, TODAY, refreshToday, isExtensionPayment } from './utils'
 
 const PAGES = ['home', 'members', 'checkin', 'sessions', 'finance']
 
@@ -202,7 +202,7 @@ export default function App() {
   // Ending abons count
   const endingCount = store.members.filter(m => {
     const a = getActiveAbon(m.id, store.abons)
-    return a && ['ending', 'expired'].includes(abonStatus(a))
+    return a && ['ending', 'expired'].includes(alertStatus(a))
   }).length
 
   if (!isLoggedIn) return <LoginPage onLogin={handleLogin} />
@@ -456,7 +456,7 @@ export default function App() {
 function NotifSheet({ members, abons, onClose, onOpenMember, onRemind, onAll }) {
   const rows = members.map(m => {
     const a = getActiveAbon(m.id, abons)
-    const st = a ? abonStatus(a) : null
+    const st = a ? alertStatus(a) : null
     if (st !== 'expired' && st !== 'ending') return null
     const d = st === 'ending' ? daysDiff(TODAY, a.endDate) : 0
     return { m, a, st, d }

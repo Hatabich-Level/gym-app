@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import DISC_LIST from '../discountsImport.json'
-import { abonStatus, getActiveAbon, visitedTodayAny, fmtDate, STATUS_LABEL, STATUS_TAG } from '../utils'
+import { abonStatus, alertStatus, getActiveAbon, visitedTodayAny, fmtDate, STATUS_LABEL, STATUS_TAG } from '../utils'
 import { Ava, Tabs, Empty } from '../components/UI'
 import { TDot } from '../components/Extras'
 import { trainerColorById } from '../trainerColors'
@@ -75,7 +75,7 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen: ope
     if (q) list = list.filter(m => m.name.toLowerCase().includes(q))
     if (tab === 'active')  list = list.filter(m => { const a = getActiveAbon(m.id, abons); return a && abonStatus(a) === 'active' })
     if (tab === 'frozen')  list = list.filter(m => { const a = getActiveAbon(m.id, abons); return a && a.frozen })
-    if (tab === 'ending')  list = list.filter(m => { const a = getActiveAbon(m.id, abons); return a && ['ending','expired'].includes(abonStatus(a)) })
+    if (tab === 'ending')  list = list.filter(m => { const a = getActiveAbon(m.id, abons); return a && ['ending','expired'].includes(alertStatus(a)) })
     if (tab === 'checked') list = list.filter(m => visitedTodayAny(m.id, abons))
     if (tab === 'trainers') list = list.filter(m => m.isTrainer)
 
@@ -239,7 +239,7 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen: ope
             </div>
             {shown.map(m => {
               const ab = getActiveAbon(m.id, abons)
-              const st = ab ? abonStatus(ab) : null
+              const st = ab ? alertStatus(ab) : null
               return (
                 <div key={m.id} data-mid={m.id} className={`mi st-${st || 'none'}`} onClick={() => onOpen(m.id)}>
                   <span className="mi-check-cell" onClick={e => isOwner && e.stopPropagation()}>

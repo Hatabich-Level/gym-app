@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import {
-  fmtDate, getActiveAbon, abonStatus, isTrainerAbonExpired, STATUS_LABEL, STATUS_TAG
+  fmtDate, getActiveAbon, alertStatus, isTrainerAbonExpired, STATUS_LABEL, STATUS_TAG
 } from '../utils'
 import { TDot } from '../components/Extras'
 import { trainerColorById } from '../trainerColors'
@@ -29,7 +29,8 @@ function trainerAbonInfo(memberId, abons) {
 function clubInfo(memberId, abons) {
   const ab = getActiveAbon(memberId, abons)
   if (!ab) return { st: null, text: 'немає' }
-  const st = abonStatus(ab)
+  const st = alertStatus(ab)
+  if (!st) return { st: null, text: 'немає' } // давно не поповнює
   const extra = ab.type === 'month' ? ' · до ' + fmtDate(ab.endDate) : ' · разовий'
   return { st, text: STATUS_LABEL[st] + extra }
 }

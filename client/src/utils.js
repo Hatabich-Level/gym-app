@@ -74,6 +74,16 @@ export function abonStatus(ab) {
   return 'active'
 }
 
+// Якщо абонемент закінчився і його не поповнили стільки днів — клієнт, найімовірніше,
+// більше не ходить: червону позначку й сповіщення прибираємо. У картці клієнта
+// та при відмітці візиту статус лишається «Закінчився».
+export const EXPIRED_HIDE_DAYS = 30
+export function alertStatus(ab) {
+  const st = abonStatus(ab)
+  if (st === 'expired' && ab.type === 'month' && ab.endDate && daysDiff(ab.endDate, TODAY) >= EXPIRED_HIDE_DAYS) return null
+  return st
+}
+
 export const STATUS_LABEL = {
   active: 'Активний', ending: 'Закінчується', expired: 'Закінчився',
   frozen: 'Заморожений'
