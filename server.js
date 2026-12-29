@@ -1423,6 +1423,7 @@ async function autoUnfreezeTick() {
         ...a, frozen: false, freezeStart: null, freezeUntil: null,
         extraDays: (a.extraDays || 0) + days,
         freezeLog: [...(a.freezeLog || []), { from: a.freezeStart, to: until, days, auto: true }],
+        ...(a.cycleStart && a.cycleStart > a.freezeStart ? { cycleStart: addDaysStr(a.cycleStart, days) } : {}),
         endDate: a.type === 'month' && a.endDate ? addDaysStr(a.endDate, days) : a.endDate
       };
       await upsert('abons', [updated]);

@@ -77,6 +77,8 @@ export default function MemberDetail({
       freezeUntil: null,
       extraDays: (activeAbon.extraDays || 0) + frozenDays,
       freezeLog,
+      // продовжили наперед: новий період ще не почався — зсуваємо і його початок
+      ...(activeAbon.cycleStart && activeAbon.cycleStart > activeAbon.freezeStart ? { cycleStart: addDays(activeAbon.cycleStart, frozenDays) } : {}),
       endDate: activeAbon.type === 'month' && activeAbon.endDate ? addDays(activeAbon.endDate, frozenDays) : activeAbon.endDate
     }
     await pushAbons([updated])
@@ -462,10 +464,10 @@ function ActiveAbonCard({ abon, status, role, debt, onPay, onExtend, onFreeze, o
       {isMonth && (
         <>
           <div className="irow"><span className="ikey">{abon.cycleStart && abon.cycleStart !== abon.startDate ? 'Початок періоду' : 'Початок'}</span><span className="ival">{fmtDate(cycleFrom)}</span></div>
+          <div className="irow"><span className="ikey">Закінчення</span><span className="ival">{fmtDate(abon.endDate)}</span></div>
           {abon.cycleStart && abon.cycleStart !== abon.startDate && (
             <div className="irow"><span className="ikey">Перший абонемент з</span><span className="ival" style={{ color: 'var(--txt2)' }}>{fmtDate(abon.startDate)}</span></div>
           )}
-          <div className="irow"><span className="ikey">Закінчення</span><span className="ival">{fmtDate(abon.endDate)}</span></div>
           {abon.extraDays > 0 && (
             <div className="irow"><span className="ikey">Додано (заморозка)</span><span className="ival" style={{ color: 'var(--ice)' }}>+{abon.extraDays} дн.</span></div>
           )}
@@ -536,7 +538,7 @@ function AbonRow({ abon }) {
       <div>
         <div style={{ fontSize: 13, fontWeight: 500 }}>
           {abon.type === 'month' ? '📅 ' : '🎟 '}
-          {fmtDate(abon.startDate)}{abon.endDate ? ' → ' + fmtDate(abon.endDate) : ''}
+          {fmtDate(abon.cycleStart || abon.startDate)}{abon.endDate ? ' → ' + fmtDate(abon.endDate) : ''}
         </div>
       </div>
       <span className={`ai-tag ${STATUS_TAG[st] || 'tag-gray'}`}>{STATUS_LABEL[st] || '—'}</span>
@@ -719,10 +721,13 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
   const [price, setPrice] = useState('')
   const [method, setMethod] = useState('cash')
 
+  const [saving, setSaving] = useState(false)
+
   const curEnd = abon.endDate && abon.endDate >= TODAY ? abon.endDate : TODAY
   const newEnd = abon.type === 'month' ? addCalMonths(curEnd, dur) : null
 
-  function save() {
+  async function save() {
+    if (saving) return // повторне натискання не має створювати другу оплату
     const p = parseFloat(price) || 0
     const updated = abon.type === 'month'
       ? { ...abon, endDate: newEnd, active: true, cycleStart: curEnd }
@@ -731,7 +736,8 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
     if (p > 0) {
       payment = { id: uid(), kind: 'abon', memberId, memberName, abonId: abon.id, date: TODAY, time: nowTime(), amount: p, method, extension: true, note: `продовження ${dur} міс.` }
     }
-    onSave(updated, payment)
+    setSaving(true)
+    try { await onSave(updated, payment) } finally { setSaving(false) }
   }
 
   return (
@@ -754,7 +760,7 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
       <FRow label="Сума (грн)"><input type="number" value={price} onChange={e => setPrice(e.target.value)} placeholder="500" /></FRow>
       <FRow label="Спосіб оплати"><MethodToggle value={method} onChange={setMethod} /></FRow>
       {method === 'cash' && <ChangeCalc due={parseFloat(price) || 0} />}
-      <button className="btn btn-grn" onClick={save}>🔄 Продовжити</button>
+      <button className="btn btn-grn" disabled={saving} onClick={save}>{saving ? 'Зберігаю…' : '🔄 Продовжити'}</button>
     </Modal>
   )
 }
