@@ -461,7 +461,10 @@ function ActiveAbonCard({ abon, status, role, debt, onPay, onExtend, onFreeze, o
 
       {isMonth && (
         <>
-          <div className="irow"><span className="ikey">Початок</span><span className="ival">{fmtDate(abon.startDate)}</span></div>
+          <div className="irow"><span className="ikey">{abon.cycleStart && abon.cycleStart !== abon.startDate ? 'Початок періоду' : 'Початок'}</span><span className="ival">{fmtDate(cycleFrom)}</span></div>
+          {abon.cycleStart && abon.cycleStart !== abon.startDate && (
+            <div className="irow"><span className="ikey">Перший абонемент з</span><span className="ival" style={{ color: 'var(--txt2)' }}>{fmtDate(abon.startDate)}</span></div>
+          )}
           <div className="irow"><span className="ikey">Закінчення</span><span className="ival">{fmtDate(abon.endDate)}</span></div>
           {abon.extraDays > 0 && (
             <div className="irow"><span className="ikey">Додано (заморозка)</span><span className="ival" style={{ color: 'var(--ice)' }}>+{abon.extraDays} дн.</span></div>
@@ -744,7 +747,7 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
             </select>
           </FRow>
           <div style={{ fontSize: 13, color: 'var(--grn)', marginBottom: 14 }}>
-            📅 Новий кінець: <b>{fmtDate(newEnd)}</b>{price ? ' · ' + price + ' грн' : ''}
+            📅 Новий період: <b>{fmtDate(curEnd)}</b> — <b>{fmtDate(newEnd)}</b>{price ? ' · ' + price + ' грн' : ''}
           </div>
         </>
       )}
