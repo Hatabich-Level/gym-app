@@ -680,3 +680,12 @@ select:focus,input:focus,.sr input:focus{border-color:var(--acc);box-shadow:0 0 
 .disc-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:9px;background:color-mix(in srgb,var(--ylw) 22%,transparent);color:var(--ylw)}
 .disc-note{font-size:13px;color:var(--txt)}
 .disc-line{font-size:13px;margin-top:6px;color:var(--txt)}
+
+/* iOS 26+: у застосунку з екрана «Початок» система сама розмиває верх сторінки —
+   статус-бар і ще ~40px під ним. Вимкнути це зі сторінки не можна (без
+   перевстановлення іконки), тож опускаємо вміст шапок нижче цієї смуги. */
+@supports (-webkit-touch-callout:none){
+  @media (display-mode:standalone) and (max-width:1023px){
+    .hdr,.mhdr,.reminder-banner{padding-top:calc(max(env(safe-area-inset-top,0px),44px) + 42px)}
+  }
+}
