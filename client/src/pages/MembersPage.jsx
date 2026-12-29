@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import DISC_LIST from '../discountsImport.json'
 import { abonStatus, getActiveAbon, visitedTodayAny, fmtDate, STATUS_LABEL, STATUS_TAG } from '../utils'
 import { Ava, Tabs, Empty } from '../components/UI'
@@ -14,13 +14,42 @@ const TABS = [
   { key: 'trainers', label: '👔 Тренери' },
 ]
 
-export default function MembersPage({ members, abons, role, isOwner, onOpen, onAdd, onDeleteMany, onDeleteMember, pushMembers, initialTab }) {
-  const [tab, setTab] = useState(initialTab || 'all')
-  const [query, setQuery] = useState('')
+// Поки відкрита картка клієнта, список розмонтований. Тут запам'ятовуємо, де
+// ми були (вкладка, пошук, сортування, прокрутка), щоб «Назад» повернув туди ж.
+let savedView = null
+
+export default function MembersPage({ members, abons, role, isOwner, onOpen: openMember, onAdd: addMember, onDeleteMany, onDeleteMember, pushMembers, initialTab }) {
+  const [back] = useState(() => savedView)
+  const [tab, setTab] = useState(back ? back.tab : (initialTab || 'all'))
+  const [query, setQuery] = useState(back ? back.query : '')
   const [selected, setSelected] = useState(new Set())
   const [showDuplicates, setShowDuplicates] = useState(false)
-  const [sortVal, setSortVal] = useState('name')
+  const [sortVal, setSortVal] = useState(back ? back.sortVal : 'name')
   const [sortOpen, setSortOpen] = useState(false)
+  const listRef = useRef(null)
+  const findRow = id => id && listRef.current ? listRef.current.querySelector(`[data-mid="${CSS.escape(String(id))}"]`) : null
+  function saveView(id) {
+    const row = findRow(id)
+    savedView = { tab, query, sortVal, y: window.scrollY, id, top: row ? row.getBoundingClientRect().top : null }
+  }
+  const onOpen = id => { saveView(id); openMember(id) }
+  const onAdd = () => { saveView(null); addMember() }
+  useLayoutEffect(() => {
+    if (!back) return
+    // Висота рядків поза екраном приблизна (content-visibility), тому після
+    // прокрутки вирівнюємось по самому рядку клієнта, якого відкривали
+    const place = () => {
+      const row = back.top != null ? findRow(back.id) : null
+      if (row) window.scrollBy(0, row.getBoundingClientRect().top - back.top)
+      else window.scrollTo(0, back.y)
+    }
+    window.scrollTo(0, back.y)
+    place()
+    let r2
+    const r1 = requestAnimationFrame(() => { place(); r2 = requestAnimationFrame(place) })
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2) }
+  }, [])
+  useEffect(() => { savedView = null }, [])
   const normN = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').sort().join(' ')
   const discPlan = useMemo(() => {
     const idx = {}
@@ -97,7 +126,7 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen, onA
   }
 
   return (
-    <div className="pg" style={{ paddingTop: 0 }}>
+    <div className="pg" ref={listRef} style={{ paddingTop: 0 }}>
       {/* Search */}
       <div style={{ position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10, paddingTop: 14, paddingBottom: 4 }}>
         <div className="sr">
@@ -212,7 +241,7 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen, onA
               const ab = getActiveAbon(m.id, abons)
               const st = ab ? abonStatus(ab) : null
               return (
-                <div key={m.id} className={`mi st-${st || 'none'}`} onClick={() => onOpen(m.id)}>
+                <div key={m.id} data-mid={m.id} className={`mi st-${st || 'none'}`} onClick={() => onOpen(m.id)}>
                   <span className="mi-check-cell" onClick={e => isOwner && e.stopPropagation()}>
                     {isOwner && (
                       <input type="checkbox"
