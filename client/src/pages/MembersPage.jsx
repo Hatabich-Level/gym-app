@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
-import DISC_LIST from '../discountsImport.json'
 import { abonStatus, alertStatus, getActiveAbon, visitedTodayAny, fmtDate, STATUS_LABEL, STATUS_TAG } from '../utils'
 import { Ava, Tabs, Empty } from '../components/UI'
 import { TDot } from '../components/Extras'
@@ -18,7 +17,7 @@ const TABS = [
 // ми були (вкладка, пошук, сортування, прокрутка), щоб «Назад» повернув туди ж.
 let savedView = null
 
-export default function MembersPage({ members, abons, role, isOwner, onOpen: openMember, onAdd: addMember, onDeleteMany, onDeleteMember, pushMembers, initialTab }) {
+export default function MembersPage({ members, abons, role, isOwner, onOpen: openMember, onAdd: addMember, onDeleteMany, onDeleteMember, initialTab }) {
   const [back] = useState(() => savedView)
   const [tab, setTab] = useState(back ? back.tab : (initialTab || 'all'))
   const [query, setQuery] = useState(back ? back.query : '')
@@ -50,24 +49,6 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen: ope
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2) }
   }, [])
   useEffect(() => { savedView = null }, [])
-  const normN = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').sort().join(' ')
-  const discPlan = useMemo(() => {
-    const idx = {}
-    members.forEach(m => { const k = normN(m.name); (idx[k] = idx[k] || []).push(m) })
-    const ok = [], miss = []
-    DISC_LIST.forEach(d => {
-      const f = idx[normN(d.name)]
-      if (f && f.length === 1) ok.push({ m: f[0], d })
-      else miss.push({ d, many: !!f })
-    })
-    return { ok, miss }
-  }, [members])
-  const [discOpen, setDiscOpen] = useState(false)
-  async function applyDisc() {
-    const items = discPlan.ok.filter(x => !(x.m.discount > 0)).map(({ m, d }) => ({ ...m, discount: d.discount, discountNote: d.note }))
-    if (items.length) await pushMembers(items)
-    setDiscOpen(false)
-  }
 
   const shown = useMemo(() => {
     let list = [...members]
@@ -182,25 +163,6 @@ export default function MembersPage({ members, abons, role, isOwner, onOpen: ope
         {/* Tabs */}
         <Tabs tabs={TABS} active={tab} onChange={t => { setTab(t); setSelected(new Set()) }} />
       </div>
-
-      {isOwner && pushMembers && discPlan.ok.some(x => !(x.m.discount > 0)) && (
-        <div className="disc-box" style={{ marginBottom: 10 }}>
-          <div className="disc-head"><span className="disc-badge">Знижки з Excel</span></div>
-          <div className="disc-line">Знайдено в базі: {discPlan.ok.length} з {DISC_LIST.length} (50% — {DISC_LIST.filter(d => d.discount === 50).length}, 100% — {DISC_LIST.filter(d => d.discount === 100).length}).</div>
-          {discOpen ? (
-            <>
-              <div className="disc-line" style={{ maxHeight: 180, overflow: 'auto', marginTop: 6 }}>
-                {discPlan.ok.map(({ m, d }) => <div key={m.id}>{m.name} → {d.discount}%{d.note ? ' · ' + d.note : ''}</div>)}
-                {discPlan.miss.length > 0 && <div style={{ marginTop: 6, color: 'var(--red)' }}>Не знайдено в базі: {discPlan.miss.map(x => x.d.name).join(', ')}</div>}
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button className="btn btn-acc" onClick={applyDisc}>Застосувати</button>
-                <button className="btn" onClick={() => setDiscOpen(false)}>Скасувати</button>
-              </div>
-            </>
-          ) : <button className="btn btn-acc" style={{ marginTop: 8 }} onClick={() => setDiscOpen(true)}>Переглянути і застосувати</button>}
-        </div>
-      )}
 
       {/* Bulk bar */}
       {isOwner && (
