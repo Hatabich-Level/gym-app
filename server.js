@@ -346,11 +346,18 @@ app.post('/api/device/checkin', deviceAuth, async (req, res) => {
   const abon = findActiveAbon(member.id, allAbons);
   const usable = abonUsable(abon);
 
+  const today = TODAY_STR();
   if (!usable.ok) {
+    // Разове відвідування закривається одразу після відмітки. Якщо його оплачено
+    // й відмічено сьогодні, повторний скан — це «вже відмічено», а не відмова.
+    const single = allAbons.find(a => a.memberId === member.id && a.type === 'visit' && !a.deleted &&
+      (a.visits || []).some(v => v.date === today));
+    if (single) {
+      return res.json({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(single), endShort: '', daysLeft: null });
+    }
     return res.status(200).json({ ok: false, memberName: member.name, reason: usable.reason });
   }
 
-  const today = TODAY_STR();
   const already = (abon.visits || []).some(v => v.date === today);
   if (already) {
     return res.json({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(abon), endShort: abonEndShort(abon), daysLeft: abonDaysLeft(abon) });
