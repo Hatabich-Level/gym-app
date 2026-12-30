@@ -5,6 +5,8 @@ import { setTrainerColors, setTrainerColor } from '../trainerColors'
 export function useStore() {
   const [members, setMembers] = useState([])
   const [abons, setAbons] = useState([])
+  const abonsRef = useRef(abons)
+  abonsRef.current = abons
   const [payments, setPayments] = useState([])
   const [manualDebts, setManualDebts] = useState([])
   const [users, setUsers] = useState([])
@@ -99,7 +101,11 @@ export function useStore() {
   const pushAbons = useCallback(async (items) => {
     setLoading(true)
     try {
-      const res = await api('/abons/bulk', 'POST', { items })
+      // base — якими ці записи були на екрані до зміни: сервер за ними бачить,
+      // що саме змінено, і не затирає змін з іншого телефона
+      const ids = new Set(items.map(a => a.id))
+      const base = abonsRef.current.filter(a => ids.has(a.id))
+      const res = await api('/abons/bulk', 'POST', { items, base })
       const saved = res.items || items // сервер повертає те, що реально збережено
       setAbons(prev => {
         const map = new Map(prev.map(a => [a.id, a]))

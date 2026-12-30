@@ -320,7 +320,7 @@ app.post('/api/device/register-card', deviceAuth, async (req, res) => {
   const { cardId, memberId } = req.body || {};
   if (!cardId || !memberId) return res.status(400).json({ error: 'cardId і memberId обовʼязкові' });
 
-  const { rows: dupRows } = await pool.query("SELECT data FROM members WHERE data->>'cardId' = $1", [cardId]);
+  const { rows: dupRows } = await pool.query("SELECT data FROM members WHERE UPPER(data->>'cardId') = UPPER($1)", [cardId]);
   const dup = dupRows.find(r => r.data.id !== memberId);
   if (dup) return res.status(400).json({ error: 'Ця картка вже прив\'язана до іншого клієнта', memberName: dup.data.name });
 
@@ -337,11 +337,14 @@ app.post('/api/device/checkin', deviceAuth, async (req, res) => {
   const { cardId } = req.body || {};
   if (!cardId) return res.status(400).json({ error: 'cardId обовʼязковий' });
 
-  const { rows: memRows } = await pool.query("SELECT data FROM members WHERE data->>'cardId' = $1", [cardId]);
+  const { rows: memRows } = await pool.query("SELECT data FROM members WHERE UPPER(data->>'cardId') = UPPER($1)", [cardId]);
   if (!memRows.length) return res.status(404).json({ error: 'not_found', message: 'Картку не зареєстровано' });
   const member = memRows[0].data;
 
-  const { rows: abonRows } = await pool.query('SELECT data FROM abons');
+  // Рядки блокуємо до кінця відмітки, щоб одночасна зміна абонемента
+  // з телефона не загубилась
+  const out = await withTx(async client => {
+  const { rows: abonRows } = await client.query("SELECT data FROM abons WHERE data->>'memberId' = $1 ORDER BY id FOR UPDATE", [String(member.id)]);
   const allAbons = abonRows.map(r => r.data);
   const abon = findActiveAbon(member.id, allAbons);
   const usable = abonUsable(abon);
@@ -353,14 +356,14 @@ app.post('/api/device/checkin', deviceAuth, async (req, res) => {
     const single = allAbons.find(a => a.memberId === member.id && a.type === 'visit' && !a.deleted &&
       (a.visits || []).some(v => v.date === today));
     if (single) {
-      return res.json({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(single), endShort: '', daysLeft: null });
+      return ({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(single), endShort: '', daysLeft: null });
     }
-    return res.status(200).json({ ok: false, memberName: member.name, reason: usable.reason });
+    return ({ ok: false, memberName: member.name, reason: usable.reason });
   }
 
   const already = (abon.visits || []).some(v => v.date === today);
   if (already) {
-    return res.json({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(abon), endShort: abonEndShort(abon), daysLeft: abonDaysLeft(abon) });
+    return ({ ok: true, alreadyToday: true, memberName: member.name, status: abonStatusLabel(abon), endShort: abonEndShort(abon), daysLeft: abonDaysLeft(abon) });
   }
 
   const updated = {
@@ -368,9 +371,11 @@ app.post('/api/device/checkin', deviceAuth, async (req, res) => {
     visits: [...(abon.visits || []), { date: today, time: NOW_TIME(), by: 'device:reader' }]
   };
   if (updated.type === 'visit') updated.active = false; // разовий одразу закривається
-  await upsert('abons', [updated]);
+  await upsertWith(client, 'abons', [updated]);
 
-  res.json({ ok: true, memberName: member.name, status: abonStatusLabel(abon), endShort: abonEndShort(abon), daysLeft: abonDaysLeft(abon) });
+  return ({ ok: true, memberName: member.name, status: abonStatusLabel(abon), endShort: abonEndShort(abon), daysLeft: abonDaysLeft(abon) });
+  });
+  res.json(out);
 });
 
 app.get('/api/state', auth, async (req, res) => {
@@ -450,20 +455,62 @@ app.get('/api/state', auth, async (req, res) => {
 });
 
 // ── Upsert helpers ────────────────────────────────────────────────────────────
-async function upsert(table, items) {
+async function withTx(fn) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    for (const item of items) {
-      await client.query(
-        `INSERT INTO ${table} (id, data) VALUES ($1, $2)
-         ON CONFLICT (id) DO UPDATE SET data = $2`,
-        [String(item.id), item]
-      );
-    }
+    const out = await fn(client);
     await client.query('COMMIT');
+    return out;
   } catch (e) { await client.query('ROLLBACK'); throw e; }
   finally { client.release(); }
+}
+async function upsertWith(client, table, items) {
+  for (const item of items) {
+    await client.query(
+      `INSERT INTO ${table} (id, data) VALUES ($1, $2)
+       ON CONFLICT (id) DO UPDATE SET data = $2`,
+      [String(item.id), item]
+    );
+  }
+}
+const upsert = (table, items) => withTx(client => upsertWith(client, table, items));
+
+const visitKey = v => [v.date, v.time, v.by].join('|');
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Зводить надісланий абонемент із тим, що зараз у базі. base — копія, яку
+// застосунок бачив до зміни: поля, яких він не міняв, беремо з бази, щоб
+// застарілий екран одного телефона не скасовував зміни іншого.
+function mergeAbon(prev, it, base) {
+  if (!prev) return it;
+  let out = { ...it };
+  if (base) {
+    out = { ...prev };
+    for (const k of new Set([...Object.keys(base), ...Object.keys(it)])) {
+      if (k === 'visits' || sameJson(it[k], base[k])) continue;
+      if (it[k] === undefined) delete out[k]; else out[k] = it[k];
+    }
+    // Заняття списали з двох пристроїв: віднімаємо обидва. Якщо ж ці візити
+    // вже є в базі — це повтор того самого запиту, вдруге не списуємо.
+    const n = v => Number(v) || 0;
+    if (it.sessionsLeft !== base.sessionsLeft && prev.sessionsLeft !== base.sessionsLeft) {
+      const seen = new Set((base.visits || []).map(visitKey));
+      const saved = new Set((prev.visits || []).map(visitKey));
+      const added = (it.visits || []).filter(v => !seen.has(visitKey(v)));
+      const repeat = added.length > 0 && added.every(v => saved.has(visitKey(v)));
+      out.sessionsLeft = repeat ? prev.sessionsLeft : Math.max(0, n(prev.sessionsLeft) + n(it.sessionsLeft) - n(base.sessionsLeft));
+    }
+  }
+  // Відвідування лише додаються — ті, що вже є в базі, не губимо
+  const mine = it.visits || [];
+  const have = new Set(mine.map(visitKey));
+  const missing = (prev.visits || []).filter(v => !have.has(visitKey(v)));
+  if (missing.length) {
+    out.visits = [...missing, ...mine].sort((a, b) =>
+      ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || '')));
+  } else if (it.visits) out.visits = mine;
+  return out;
 }
 
 // Клієнти: створення дозволено owner+admin; редагування існуючого (зміна
@@ -538,6 +585,15 @@ app.post('/api/members/bulk', auth, anyAdmin, async (req, res) => {
       if (prev[k] !== undefined) it[k] = prev[k]; else delete it[k];
     }
   }
+  // Знижку призначає лише власник
+  if (req.user.role !== 'owner') {
+    for (const it of items) {
+      const prev = cur.get(String(it.id)) || {};
+      for (const k of ['discount', 'discountNote']) {
+        if (prev[k] !== undefined) it[k] = prev[k]; else delete it[k];
+      }
+    }
+  }
 
   await upsert('members', items);
   res.json({ ok: true, items });
@@ -583,69 +639,53 @@ app.delete('/api/members/:id', auth, ownerOnly, async (req, res) => {
 app.post('/api/abons/bulk', auth, async (req, res) => {
   const items = (req.body && req.body.items) || [];
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'items required' });
+  const role = req.user.role;
+  if (!['trainer', 'owner', 'admin'].includes(role)) return res.status(403).json({ error: 'forbidden' });
+  const bases = new Map((Array.isArray(req.body.base) ? req.body.base : []).filter(b => b && b.id).map(b => [String(b.id), b]));
 
-  if (req.user.role === 'trainer') {
+  const result = await withTx(async client => {
     const ids = items.map(it => String(it.id));
-    const { rows } = await pool.query('SELECT id, data FROM abons WHERE id = ANY($1)', [ids]);
-    const existing = new Map(rows.map(r => [r.id, r.data]));
-    for (const it of items) {
-      const prev = existing.get(String(it.id));
-      if (!prev) {
-        // Тренер може створювати тільки абонементи type==='trainer' (свої пакети занять)
-        if (it.type !== 'trainer') {
-          return res.status(403).json({ error: 'Тренер не може створювати абонементи залу' });
+    const { rows } = await client.query('SELECT id, data FROM abons WHERE id = ANY($1) ORDER BY id FOR UPDATE', [ids]);
+    const cur = new Map(rows.map(r => [r.id, r.data]));
+    const saved = [], closed = [];
+    for (const raw of items) {
+      const prev = cur.get(String(raw.id));
+      let it = raw, base = bases.get(String(raw.id));
+      if (role === 'trainer') {
+        if (!prev) {
+          // Тренер може створювати тільки абонементи type==='trainer' (свої пакети занять)
+          if (it.type !== 'trainer') return { error: 'Тренер не може створювати абонементи залу' };
+          it = { ...it, trainer: req.user.name || 'Тренер' };
+        } else {
+          // Тренеру дозволено міняти лише ці поля, решта завжди береться з бази
+          const allowed = prev.type === 'trainer'
+            ? ['visits', 'sessionsLeft', 'active', 'totalSessions', 'bonusLog'] // + додані заняття "з поважної причини"
+            : ['visits', 'active'];
+          const only = src => {
+            const o = { ...prev };
+            for (const k of allowed) if (src[k] !== undefined) o[k] = src[k];
+            return o;
+          };
+          it = only(raw);
+          if (base) base = only(base);
         }
-        continue; // дозволяємо створення тренерського абонементу
       }
-      // Для існуючих абонементів:
-      // - type==='trainer': дозволено змінювати visits, sessionsLeft, active
-      // - інші: дозволено змінювати тільки visits і active (відмітка відвідування)
-      const allowedDiffKeys = it.type === 'trainer'
-        ? new Set(['visits', 'sessionsLeft', 'active', 'totalSessions', 'bonusLog']) // + додані заняття "з поважної причини"
-        : new Set(['visits', 'active']);
-      for (const key of Object.keys(it)) {
-        const same = JSON.stringify(it[key]) === JSON.stringify(prev[key]);
-        if (!same && !allowedDiffKeys.has(key)) {
-          return res.status(403).json({ error: 'Тренер може лише відмічати відвідування' });
-        }
-      }
+      const next = mergeAbon(prev, it, base);
+      if (role !== 'trainer' && prev && prev.active && next.active === false) closed.push(next);
+      cur.set(String(raw.id), next);
+      saved.push(next);
     }
-  } else if (req.user.role !== 'owner' && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'forbidden' });
-  } else {
-    // owner/admin: логуємо стирання абонементу (active true -> false поза чекіном)
-    const ids = items.map(it => String(it.id))
-    const { rows } = await pool.query('SELECT id, data FROM abons WHERE id = ANY($1)', [ids])
-    const existing = new Map(rows.map(r => [r.id, r.data]))
-    for (const it of items) {
-      const prev = existing.get(String(it.id))
-      if (prev && prev.active && it.active === false) {
-        const { rows: memRows } = await pool.query('SELECT data FROM members WHERE id = $1', [it.memberId])
-        const memberName = memRows[0] && memRows[0].data.name
-        await logAction(req, 'abon_deactivate', { memberName, abonType: it.type })
-      }
-    }
-  }
+    await upsertWith(client, 'abons', saved);
+    return { saved, closed };
+  });
+  if (result.error) return res.status(403).json({ error: result.error });
 
-  // Відвідування лише додаються (ніде не видаляються поодинці). Якщо клієнт
-  // надіслав стару копію абонемента, у якій бракує візитів, що вже є в базі
-  // (напр. їх додав NFC-зчитувач або інший пристрій), — зберігаємо їх.
-  const { rows: curRows } = await pool.query('SELECT id, data FROM abons WHERE id = ANY($1)', [items.map(it => String(it.id))]);
-  const cur = new Map(curRows.map(r => [r.id, r.data]));
-  const visitKey = v => [v.date, v.time, v.by].join('|');
-  for (const it of items) {
-    const prev = cur.get(String(it.id));
-    if (!prev || !Array.isArray(prev.visits) || !prev.visits.length) continue;
-    const have = new Set((it.visits || []).map(visitKey));
-    const missing = prev.visits.filter(v => !have.has(visitKey(v)));
-    if (missing.length) {
-      it.visits = [...missing, ...(it.visits || [])].sort((a, b) =>
-        ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || '')));
-    }
+  // owner/admin: логуємо стирання абонементу (active true -> false поза чекіном)
+  for (const ab of result.closed) {
+    const { rows } = await pool.query('SELECT data FROM members WHERE id = $1', [ab.memberId]);
+    await logAction(req, 'abon_deactivate', { memberName: rows[0] && rows[0].data.name, abonType: ab.type });
   }
-
-  await upsert('abons', items);
-  res.json({ ok: true, items });
+  res.json({ ok: true, items: result.saved });
 });
 
 // Зміни (хто на зміні по днях) — вручну проставляється в застосунку,
@@ -677,7 +717,9 @@ app.post('/api/payments', auth, async (req, res) => {
   if (req.user.role === 'trainer') {
     if (prev) return res.status(403).json({ error: 'Змінювати платежі може лише адміністратор' });
     if (p.kind !== 'session' && p.kind !== 'trainer_abon') return res.status(403).json({ error: 'forbidden' });
-    if (p.kind === 'session' && (Number(p.hallEarning) || 0) > 0) p.hallMethod = null;
+    p.trainer = req.user.name || 'Тренер';
+    const hall = Number(normPayment(p).hallEarning) || 0;
+    if (p.kind === 'session' && hall > 0) p.hallMethod = null;
     if (p.kind === 'trainer_abon') p.method = null;
   }
 
@@ -733,40 +775,33 @@ app.post('/api/manual-debts', auth, anyAdmin, async (req, res) => {
 
 // Записати часткову/повну оплату боргу (зменшує remaining)
 app.post('/api/manual-debts/:id/pay', auth, anyAdmin, async (req, res) => {
-  const { rows } = await pool.query('SELECT data FROM manual_debts WHERE id = $1', [req.params.id]);
-  if (!rows.length) return res.status(404).json({ error: 'Не знайдено' });
-  const d = rows[0].data;
   const amount = parseFloat(req.body.amount) || 0;
   const method = req.body.method === 'card' ? 'card' : 'cash';
-  const note   = (req.body.note || '').slice(0, 200);
+  const note   = String(req.body.note || '').slice(0, 200);
   if (amount <= 0) return res.status(400).json({ error: 'Сума має бути більше 0' });
+  const by = req.user.role + (req.user.name ? ':' + req.user.name : '');
 
-  d.remaining = Math.max(0, (d.remaining || 0) - amount);
-  d.payments  = d.payments || [];
-  d.payments.push({
-    date: TODAY_STR(),
-    time: NOW_TIME(),
-    amount, method, note,
-    by: req.user.role + (req.user.name ? ':' + req.user.name : '')
+  // Борг і каса — в одній транзакції: або записано обидва, або нічого
+  const out = await withTx(async client => {
+    const { rows } = await client.query('SELECT data FROM manual_debts WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!rows.length) return { status: 404, error: 'Не знайдено' };
+    const d = rows[0].data;
+    const left = Number(d.remaining) || 0;
+    if (amount > left) return { status: 400, error: `Сума більша за залишок боргу (${left} грн)` };
+    const date = TODAY_STR(), time = NOW_TIME();
+    d.remaining = left - amount;
+    d.payments = [...(d.payments || []), { date, time, amount, method, note, by }];
+    await upsertWith(client, 'manual_debts', [d]);
+    await upsertWith(client, 'payments', [{
+      id: 'md_' + Date.now().toString(36) + Math.random().toString(36).slice(2),
+      kind: 'manual_debt', manualDebtId: d.id, memberName: d.name,
+      date, time, amount, method,
+      note: (note ? note + ' · ' : '') + 'борг: ' + d.name, by
+    }]);
+    return { remaining: d.remaining };
   });
-
-  await upsert('manual_debts', [d]);
-
-  // також пишемо в payments для каси
-  const p = {
-    id: 'md_' + Date.now().toString(36) + Math.random().toString(36).slice(2),
-    kind: 'manual_debt',
-    manualDebtId: d.id,
-    memberName: d.name,
-    date: TODAY_STR(),
-    time: NOW_TIME(),
-    amount, method,
-    note: (note ? note + ' · ' : '') + 'борг: ' + d.name,
-    by: req.user.role + (req.user.name ? ':' + req.user.name : '')
-  };
-  await upsert('payments', [p]);
-
-  res.json({ ok: true, remaining: d.remaining });
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  res.json({ ok: true, remaining: out.remaining });
 });
 
 // Видалити боржника — тільки адмін

@@ -345,7 +345,8 @@ export default function MemberDetail({
           discountNote={mem.discountNote || ''}
           by={role + (uname ? ':' + uname : '')}
           onSave={async (ab, payment) => {
-            const staleActive = abons.filter(a => a.memberId === memberId && a.active && !a.deleted && a.type !== 'trainer')
+            // Разове не чіпає місячний абонемент (напр. заморожений)
+            const staleActive = ab.type === 'visit' ? [] : abons.filter(a => a.id !== ab.id && a.memberId === memberId && a.active && !a.deleted && a.type !== 'trainer')
             if (staleActive.length) await pushAbons([...staleActive.map(a => ({ ...a, active: false })), ab])
             else await pushAbons([ab])
             if (payment) await pushPayment(payment)
@@ -590,6 +591,9 @@ function AddAbonModal({ memberId, memberName, activeAbon, by, discount = 0, disc
   const [method, setMethod] = useState('cash')
   const [toCash, setToCash] = useState(true)
   const [cashDate, setCashDate] = useState('today')
+  // id сталі, поки вікно відкрите: повтор після обриву зв'язку оновить той самий запис, а не створить другу оплату
+  const [ids] = useState(() => ({ abon: uid(), pay: uid() }))
+  const [saving, setSaving] = useState(false)
 
   const endDate = type === 'month' ? addCalMonths(startDate || TODAY, dur) : null
 
@@ -597,9 +601,10 @@ function AddAbonModal({ memberId, memberName, activeAbon, by, discount = 0, disc
   const finalPrice = discount > 0 ? Math.round(fullPrice * (100 - discount) / 100) : fullPrice
 
   async function save() {
+    if (saving) return
     const p = finalPrice
     const pa = discount === 100 ? 0 : (parseFloat(paid) || 0)
-    const abonId = uid()
+    const abonId = ids.abon
     const ab = {
       id: abonId, memberId,
       type, startDate: startDate || TODAY,
@@ -616,13 +621,14 @@ function AddAbonModal({ memberId, memberName, activeAbon, by, discount = 0, disc
     let payment = null
     if (pa > 0 && toCash) {
       payment = {
-        id: uid(), kind: 'abon', memberId, memberName,
+        id: ids.pay, kind: 'abon', memberId, memberName,
         abonId,
         date: cashDate === 'today' ? TODAY : startDate,
         time: nowTime(), amount: pa, method
       }
     }
-    await onSave(ab, payment)
+    setSaving(true)
+    try { await onSave(ab, payment) } catch (e) { alert('Не збережено: ' + e.message + '. Натисніть ще раз.') } finally { setSaving(false) }
   }
 
   return (
@@ -691,17 +697,21 @@ function PayAbonModal({ abon, debt, memberId, memberName, onSave, onClose }) {
   const [amount, setAmount] = useState(String(debt || ''))
   const [method, setMethod] = useState('cash')
   const [note, setNote] = useState('')
+  const [payId] = useState(uid)
+  const [saving, setSaving] = useState(false)
 
-  function save() {
+  async function save() {
+    if (saving) return
     const a = parseFloat(amount) || 0
     if (!a) { alert('Вкажіть суму'); return }
     const p = {
-      id: uid(), kind: 'abon', memberId, memberName,
+      id: payId, kind: 'abon', memberId, memberName,
       date: TODAY, time: nowTime(), amount: a, method, note,
       abonId: abon.id
     }
     const updated = { ...abon, paid: (abon.paid||0) + a }
-    onSave(p, updated)
+    setSaving(true)
+    try { await onSave(p, updated) } catch (e) { alert('Не збережено: ' + e.message + '. Натисніть ще раз.') } finally { setSaving(false) }
   }
 
   return (
@@ -723,7 +733,9 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
 
   const [saving, setSaving] = useState(false)
 
-  const curEnd = abon.endDate && abon.endDate >= TODAY ? abon.endDate : TODAY
+  // Запам'ятовуємо дату й id при відкритті: повтор після обриву не додасть другий місяць чи оплату
+  const [curEnd] = useState(() => abon.endDate && abon.endDate >= TODAY ? abon.endDate : TODAY)
+  const [payId] = useState(uid)
   const newEnd = abon.type === 'month' ? addCalMonths(curEnd, dur) : null
 
   async function save() {
@@ -734,10 +746,10 @@ function ExtendAbonModal({ abon, memberId, memberName, onSave, onClose }) {
       : abon
     let payment = null
     if (p > 0) {
-      payment = { id: uid(), kind: 'abon', memberId, memberName, abonId: abon.id, date: TODAY, time: nowTime(), amount: p, method, extension: true, note: `продовження ${dur} міс.` }
+      payment = { id: payId, kind: 'abon', memberId, memberName, abonId: abon.id, date: TODAY, time: nowTime(), amount: p, method, extension: true, note: `продовження ${dur} міс.` }
     }
     setSaving(true)
-    try { await onSave(updated, payment) } finally { setSaving(false) }
+    try { await onSave(updated, payment) } catch (e) { alert('Не збережено: ' + e.message + '. Натисніть ще раз.') } finally { setSaving(false) }
   }
 
   return (
