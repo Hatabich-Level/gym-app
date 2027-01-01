@@ -335,8 +335,8 @@ select:focus,input:focus{border-color:var(--acc)}
   .mi{cursor:pointer}
 
   /* Групування карток у колонки на ПК (dgrid2/dgrid3 з JSX) */
-  .dgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;max-width:none!important}
-  .dgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;max-width:none!important}
+  .dgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;max-width:none!important;margin-bottom:12px}
+  .dgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;max-width:none!important;margin-bottom:12px}
   .dgrid2 > .card,.dgrid3 > .card{margin-bottom:0;max-width:none!important;height:100%}
   .dgrid-span2{grid-column:span 2}
 
